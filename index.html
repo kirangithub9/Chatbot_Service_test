@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gemma 4 Multimodal Chat</title>
+    <style>
+        body {
+            background-color: #121826;
+            color: white;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            margin: 0;
+        }
+
+        #chat-container {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .message {
+            padding: 12px 18px;
+            border-radius: 15px;
+            max-width: 80%;
+            line-height: 1.4;
+            word-wrap: break-word;
+        }
+
+        .user {
+            align-self: flex-end;
+            background-color: #2563eb;
+            color: white;
+            border-bottom-right-radius: 2px;
+        }
+
+        .bot {
+            align-self: flex-start;
+            background-color: #1e293b;
+            color: #e2e8f0;
+            border-bottom-left-radius: 2px;
+        }
+
+        #input-area {
+            background: #1e293b;
+            padding: 20px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            border-top: 1px solid #334155;
+        }
+
+        input[type="text"] {
+            flex: 1;
+            padding: 12px;
+            border-radius: 8px;
+            border: 1px solid #334155;
+            background: #0f172a;
+            color: white;
+            outline: none;
+        }
+
+        .browse-btn {
+            background: #334155;
+            padding: 10px 15px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 0.9em;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .browse-btn:hover {
+            background: #475569;
+        }
+
+        #image-preview {
+            max-height: 45px;
+            border-radius: 5px;
+            display: none;
+            border: 1px solid #4ade80;
+        }
+
+        button#send-btn {
+            padding: 10px 25px;
+            background: #2563eb;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        button#send-btn:hover {
+            background: #1d4ed8;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div
+        style="text-align: center; padding: 15px; background: #0f172a; font-size: 0.9em; color: #94a3b8; border-bottom: 1px solid #1e293b;">
+        Ask Gemma 4 anything about text or images from your laptop
+    </div>
+
+    <div id="chat-container">
+        <div class="message bot">Hello! Upload an image or type a message to begin.</div>
+    </div>
+
+    <div id="input-area">
+        <!-- Browse Button -->
+        <label class="browse-btn">
+            📷 Browse
+            <input type="file" id="image-input" accept="image/*" style="display: none;" onchange="showPreview()">
+        </label>
+
+        <!-- Preview of selected image -->
+        <img id="image-preview" src="">
+
+        <input type="text" id="user-input" placeholder="Describe the image or ask a question..."
+            onkeypress="if(event.key === 'Enter') sendMessage()">
+
+        <button id="send-btn" onclick="sendMessage()">Send</button>
+    </div>
+
+    <script>
+        // Shows a tiny preview of the selected image next to the text box
+        function showPreview() {
+            const file = document.getElementById('image-input').files[0];
+            const preview = document.getElementById('image-preview');
+
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    preview.src = e.target.result;
+                    preview.style.display = 'block';
+                };
+                reader.readAsDataURL(file);
+            }
+        }
+
+        async function sendMessage() {
+            const messageInput = document.getElementById('user-input');
+            const fileInput = document.getElementById('image-input');
+            const chatContainer = document.getElementById('chat-container');
+            const preview = document.getElementById('image-preview');
+
+            const message = messageInput.value.trim();
+            const file = fileInput.files[0];
+
+            if (!message && !file) return;
+
+            // 1. Update UI with User Message
+            const userDiv = document.createElement('div');
+            userDiv.className = 'message user';
+            userDiv.textContent = message || (file ? "[Image Uploaded]" : "");
+            chatContainer.appendChild(userDiv);
+
+            // Auto-scroll
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+
+            // 2. Prepare Form Data (Matches the new FastAPI backend)
+            const formData = new FormData();
+            formData.append("message", message || "Describe this image");
+            if (file) {
+                formData.append("image", file);
+            }
+
+            // 3. Reset inputs immediately for responsiveness
+            messageInput.value = '';
+            fileInput.value = '';
+            preview.style.display = 'none';
+
+            try {
+                // 4. Send to FastAPI
+                const response = await fetch('http://127.0.0.1:8000/chat', {
+                    method: 'POST',
+                    // Note: No 'Content-Type' header needed, browser sets multipart/form-data automatically
+                    body: formData
+                });
+
+                if (!response.ok) throw new Error("Server Error");
+
+                const data = await response.json();
+
+                // 5. Update UI with Bot Response
+                const botDiv = document.createElement('div');
+                botDiv.className = 'message bot';
+                botDiv.textContent = data.response;
+                chatContainer.appendChild(botDiv);
+
+            } catch (error) {
+                const errorDiv = document.createElement('div');
+                errorDiv.className = 'message bot';
+                errorDiv.style.color = '#f87171';
+                errorDiv.textContent = "Error: Check if the backend and Ollama are running.";
+                chatContainer.appendChild(errorDiv);
+            }
+
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
+    </script>
+</body>
+
+</html>
